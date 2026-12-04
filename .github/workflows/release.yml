@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, goos: darwin, goarch: universal }
+          - { os: macos-15-intel, goos: darwin, goarch: universal }
           - { os: windows-latest, goos: windows, goarch: amd64 }
           - { os: windows-latest, goos: windows, goarch: arm64 }
           - { os: ubuntu-latest, goos: linux, goarch: amd64 }
