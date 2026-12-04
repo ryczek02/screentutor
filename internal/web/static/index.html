@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111418">
+<title>screentutor</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; --bg:#111418; --card:#1b2027; --line:#2a313a; --fg:#e8ecf1; --dim:#8b96a3; --ok:#3fb950; --warn:#d29922; --err:#f85149; --accent:#58a6ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:10px; padding:10px 16px; padding-top:max(10px, env(safe-area-inset-top)); background:rgba(17,20,24,.92); backdrop-filter:blur(8px); border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; font-weight:600; flex:1; }
+  #conn { font-size:13px; color:var(--dim); display:flex; align-items:center; gap:6px; }
+  #conn i { width:9px; height:9px; border-radius:50%; background:var(--err); display:inline-block; }
+  #conn.on i { background:var(--ok); }
+  main { max-width:760px; margin:0 auto; padding:12px; }
+  .empty { color:var(--dim); text-align:center; padding:48px 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; margin-bottom:12px; overflow:hidden; }
+  .card.latest { border-color:var(--accent); }
+  .meta { display:flex; justify-content:space-between; gap:8px; padding:8px 12px; font-size:13px; color:var(--dim); border-bottom:1px solid var(--line); }
+  .status.thinking { color:var(--warn); }
+  .status.done { color:var(--ok); }
+  .status.error { color:var(--err); }
+  .text { padding:12px; white-space:pre-wrap; word-wrap:break-word; font-size:17px; min-height:1.5em; }
+  .text:empty::before { content:"Waiting for Claude…"; color:var(--dim); }
+  .card.thinking .text::after { content:"▍"; color:var(--accent); animation:blink 1s steps(1) infinite; }
+  .err { padding:0 12px 12px; color:var(--err); font-size:14px; }
+  code { background:#0d1117; padding:1px 5px; border-radius:4px; font-size:.9em; }
+  details { border-top:1px solid var(--line); }
+  summary { padding:8px 12px; font-size:13px; color:var(--dim); cursor:pointer; }
+  details img { display:block; width:100%; height:auto; }
+  @keyframes blink { 50% { opacity:0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>screentutor</h1>
+  <span id="conn"><i></i><span>offline</span></span>
+</header>
+<main id="list"><p class="empty">No screenshots yet. Press the shortcut on the computer.</p></main>
+<script>
+"use strict";
+const list = document.getElementById("list");
+const conn = document.getElementById("conn");
+const cards = new Map();
+const raw = new Map();
+
+// Escape HTML, then turn **bold** and `code` into tags. Enough for Claude's short answers.
+function md(text) {
+  const esc = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return esc.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>").replace(/`([^`\n]+)`/g, "<code>$1</code>");
+}
+
+function setText(id, text) {
+  raw.set(id, text);
+  const c = cards.get(id);
+  if (c) c.querySelector(".text").innerHTML = md(text);
+}
+
+function fmtTime(iso) {
+  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function card(item) {
+  let c = cards.get(item.id);
+  if (!c) {
+    c = document.createElement("article");
+    c.className = "card";
+    c.innerHTML = '<div class="meta"><span class="when"></span><span class="status"></span></div>' +
+      '<div class="text"></div><div class="err" hidden></div>' +
+      '<details><summary>Screenshot</summary><img alt="screenshot" loading="lazy"></details>';
+    cards.set(item.id, c);
+    list.querySelector(".empty")?.remove();
+    list.prepend(c);
+    list.querySelectorAll(".card.latest").forEach(e => e.classList.remove("latest"));
+    c.classList.add("latest");
+  }
+  return c;
+}
+
+function render(item) {
+  const c = card(item);
+  c.classList.toggle("thinking", item.status === "thinking");
+  c.querySelector(".when").textContent = "#" + item.id + " · " + fmtTime(item.created) + " · " + ({ window: "window", full: "full screen" }[item.mode] || item.mode);
+  const st = c.querySelector(".status");
+  st.className = "status " + item.status;
+  st.textContent = { thinking: "thinking…", done: "done", error: "error" }[item.status] || item.status;
+  setText(item.id, item.text || "");
+  const err = c.querySelector(".err");
+  err.hidden = !item.error;
+  err.textContent = item.error || "";
+  const img = c.querySelector("img");
+  if (img.getAttribute("src") !== item.image) img.src = item.image;
+}
+
+function appendDelta(id, delta) {
+  if (cards.has(id)) setText(id, (raw.get(id) || "") + delta);
+}
+
+async function loadAll() {
+  const res = await fetch("api/items", { cache: "no-store" });
+  if (!res.ok) throw new Error(res.status);
+  const items = await res.json();
+  for (const it of items || []) render(it);
+}
+
+function setOnline(on) {
+  conn.classList.toggle("on", on);
+  conn.querySelector("span").textContent = on ? "live" : "reconnecting…";
+}
+
+function connect() {
+  const es = new EventSource("api/events");
+  es.onopen = () => { setOnline(true); loadAll().catch(() => {}); };
+  es.onerror = () => setOnline(false);
+  es.onmessage = (m) => {
+    const e = JSON.parse(m.data);
+    if (e.kind === "item") render(e.item);
+    else if (e.kind === "delta") appendDelta(e.id, e.delta);
+  };
+}
+
+// Keep the phone screen on while the page is open, where supported.
+async function keepAwake() {
+  try { if ("wakeLock" in navigator) await navigator.wakeLock.request("screen"); } catch (_) {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
+
+// Drop the token from the address bar; the cookie keeps the session.
+if (location.search.includes("t=")) history.replaceState(null, "", location.pathname);
+keepAwake();
+connect();
+</script>
+</body>
+</html>
