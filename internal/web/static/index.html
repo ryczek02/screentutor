@@ -128,8 +128,6 @@ async function keepAwake() {
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
 
-// Drop the token from the address bar; the cookie keeps the session.
-if (location.search.includes("t=")) history.replaceState(null, "", location.pathname);
 keepAwake();
 connect();
 </script>

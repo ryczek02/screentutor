@@ -66,11 +66,11 @@ screentutor
 The terminal prints two addresses and a QR code:
 
 ```
-  On this computer: http://localhost:8765/?t=3f9c0a1b2c3d4e5f
-  On your phone:    http://192.168.1.20:8765/?t=3f9c0a1b2c3d4e5f
+  On this computer: http://localhost:8765/
+  On your phone:    http://192.168.1.20:8765/
 ```
 
-Scan the QR code with the phone camera, or type the second address. The phone has to be on the same Wi-Fi network. The `t` value is a random token created at every start; without it the page returns 401. After the first visit a cookie keeps you signed in until screentutor restarts.
+Scan the QR code with the phone camera, or type the second address. The phone has to be on the same Wi-Fi network.
 
 ### Flags
 
@@ -83,7 +83,6 @@ Scan the QR code with the phone camera, or type the second address. The phone ha
 | `-save` | | Folder where each screenshot (`.png`) and answer (`.md`) is kept |
 | `-image` | | Send one PNG at startup; handy for a test without shortcuts |
 | `-no-hotkeys` | `false` | Run only the web page |
-| `-no-token` | `false` | Serve the page without a token |
 | `-open` | `true` | Open the page in the default browser |
 | `-qr` | `true` | Print the QR code |
 | `-claude` | `claude` | Path to the Claude Code CLI |
@@ -98,7 +97,7 @@ screentutor -model sonnet -save ~/revision/networks
 
 Screenshots go to Anthropic through Claude Code, under the same terms as the rest of your Claude Code use. Capture a window instead of the full screen when other windows show private data.
 
-The page is served on all network interfaces of your computer. Anyone on the same network who has the address with the token can see your screenshots and answers. Do not use `-no-token` on shared or public networks.
+The page is served on all network interfaces of your computer and has no password. Anyone on the same network who opens the address can see your screenshots and answers, so run screentutor only on a network you trust, such as your home Wi-Fi.
 
 ## Development
 
@@ -116,7 +115,7 @@ The tests do not call Claude. `internal/claude` starts the test binary itself as
 | `internal/hotkeys` | Global shortcuts through [golang.design/x/hotkey](https://github.com/golang-design/hotkey) |
 | `internal/claude` | Runs `claude -p` and parses its `stream-json` output |
 | `internal/hub` | Keeps the screenshots of the session and broadcasts updates |
-| `internal/web` | HTTP server, token check, SSE endpoint and the embedded page |
+| `internal/web` | HTTP server, SSE endpoint and the embedded page |
 | `internal/netinfo` | Finds the LAN address to print |
 
 GitHub Actions runs the tests on Linux, macOS and Windows for every push (`ci.yml`). Pushing a tag such as `v0.1.0` builds release archives for macOS (universal), Windows (amd64, arm64) and Linux (amd64, arm64) and attaches them to a GitHub release (`release.yml`).

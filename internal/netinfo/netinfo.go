@@ -57,11 +57,7 @@ func rank(ip string) int {
 	}
 }
 
-// URL builds the page address for host, port and token.
-func URL(host string, port int, token string) string {
-	u := "http://" + net.JoinHostPort(host, strconv.Itoa(port)) + "/"
-	if token != "" {
-		u += "?t=" + token
-	}
-	return u
+// URL builds the page address for host and port.
+func URL(host string, port int) string {
+	return "http://" + net.JoinHostPort(host, strconv.Itoa(port)) + "/"
 }

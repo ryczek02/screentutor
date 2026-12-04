@@ -3,10 +3,7 @@
 package web
 
 import (
-	"crypto/rand"
-	"crypto/subtle"
 	"embed"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -19,29 +16,16 @@ import (
 //go:embed static/index.html
 var static embed.FS
 
-const cookieName = "screentutor_token"
-
-// NewToken returns a random access token for the page URL.
-func NewToken() string {
-	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
-		panic(err)
-	}
-	return hex.EncodeToString(b)
-}
-
-// Server is the HTTP handler. Every route needs the token, given as ?t= or
-// as the cookie set on the first visit.
+// Server is the HTTP handler for the live page and its API.
 type Server struct {
 	Hub       *hub.Hub
-	Token     string
 	Heartbeat time.Duration // SSE keep-alive interval, default 15s
 	mux       *http.ServeMux
 }
 
-// New builds a server for h protected by token.
-func New(h *hub.Hub, token string) *Server {
-	s := &Server{Hub: h, Token: token, Heartbeat: 15 * time.Second, mux: http.NewServeMux()}
+// New builds a server for h.
+func New(h *hub.Hub) *Server {
+	s := &Server{Hub: h, Heartbeat: 15 * time.Second, mux: http.NewServeMux()}
 	s.mux.HandleFunc("GET /{$}", s.index)
 	s.mux.HandleFunc("GET /api/items", s.items)
 	s.mux.HandleFunc("GET /api/image/{id}", s.image)
@@ -50,29 +34,9 @@ func New(h *hub.Hub, token string) *Server {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !s.authorized(w, r) {
-		http.Error(w, "missing or wrong token: open the full URL printed in the terminal", http.StatusUnauthorized)
-		return
-	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.mux.ServeHTTP(w, r)
 }
-
-func (s *Server) authorized(w http.ResponseWriter, r *http.Request) bool {
-	if s.Token == "" {
-		return true
-	}
-	if t := r.URL.Query().Get("t"); t != "" && eq(t, s.Token) {
-		http.SetCookie(w, &http.Cookie{Name: cookieName, Value: s.Token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
-		return true
-	}
-	if c, err := r.Cookie(cookieName); err == nil && eq(c.Value, s.Token) {
-		return true
-	}
-	return false
-}
-
-func eq(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
 
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	b, _ := static.ReadFile("static/index.html")

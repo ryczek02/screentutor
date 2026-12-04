@@ -42,7 +42,6 @@ type config struct {
 	claudeBin  string
 	saveDir    string
 	image      string
-	noToken    bool
 	noHotkeys  bool
 	open       bool
 	qr         bool
@@ -58,7 +57,6 @@ func main() {
 	flag.StringVar(&cfg.claudeBin, "claude", "claude", "path to the Claude Code CLI")
 	flag.StringVar(&cfg.saveDir, "save", "", "also save each screenshot and answer to this folder")
 	flag.StringVar(&cfg.image, "image", "", "send this PNG once at startup (useful for testing without shortcuts)")
-	flag.BoolVar(&cfg.noToken, "no-token", false, "serve the page without an access token")
 	flag.BoolVar(&cfg.noHotkeys, "no-hotkeys", false, "do not register global shortcuts")
 	flag.BoolVar(&cfg.open, "open", true, "open the live page in the default browser")
 	flag.BoolVar(&cfg.qr, "qr", true, "print a QR code of the LAN address")
@@ -103,10 +101,6 @@ func run(cfg config) error {
 	}
 
 	h := hub.New(100)
-	token := ""
-	if !cfg.noToken {
-		token = web.NewToken()
-	}
 	app := &app{
 		hub:     h,
 		client:  &claude.Client{Bin: cfg.claudeBin, Model: cfg.model, Prompt: prompt, Dir: workDir},
@@ -117,22 +111,22 @@ func run(cfg config) error {
 	if err != nil {
 		return fmt.Errorf("listen on port %d: %w (try -port)", cfg.port, err)
 	}
-	srv := &http.Server{Handler: web.New(h, token), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: web.New(h), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatal(err)
 		}
 	}()
 
-	local := netinfo.URL("localhost", cfg.port, token)
+	local := netinfo.URL("localhost", cfg.port)
 	fmt.Printf("\nscreentutor %s\n\n  On this computer: %s\n", version, local)
 	ips := netinfo.LANIPs()
 	for _, ip := range ips {
-		fmt.Printf("  On your phone:    %s\n", netinfo.URL(ip, cfg.port, token))
+		fmt.Printf("  On your phone:    %s\n", netinfo.URL(ip, cfg.port))
 	}
 	if len(ips) > 0 && cfg.qr {
 		fmt.Println()
-		qrterminal.GenerateHalfBlock(netinfo.URL(ips[0], cfg.port, token), qrterminal.L, os.Stdout)
+		qrterminal.GenerateHalfBlock(netinfo.URL(ips[0], cfg.port), qrterminal.L, os.Stdout)
 	}
 	if cfg.open {
 		openBrowser(local)

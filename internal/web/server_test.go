@@ -16,54 +16,20 @@ import (
 func newTest(t *testing.T) (*hub.Hub, *httptest.Server) {
 	t.Helper()
 	h := hub.New(0)
-	srv := httptest.NewServer(New(h, "secret"))
+	srv := httptest.NewServer(New(h))
 	t.Cleanup(srv.Close)
 	return h, srv
 }
 
-func TestTokenRequired(t *testing.T) {
+func TestIndex(t *testing.T) {
 	_, srv := newTest(t)
-	for _, path := range []string{"/", "/api/items", "/api/events", "/api/image/1", "/?t=wrong"} {
-		res, err := http.Get(srv.URL + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		res.Body.Close()
-		if res.StatusCode != http.StatusUnauthorized {
-			t.Errorf("%s: status %d, want 401", path, res.StatusCode)
-		}
-	}
-}
-
-func TestIndexSetsCookie(t *testing.T) {
-	_, srv := newTest(t)
-	res, err := http.Get(srv.URL + "/?t=secret")
+	res, err := http.Get(srv.URL + "/")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer res.Body.Close()
+	res.Body.Close()
 	if res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
 		t.Fatalf("status %d, type %s", res.StatusCode, res.Header.Get("Content-Type"))
-	}
-	var found bool
-	for _, c := range res.Cookies() {
-		if c.Name == cookieName && c.Value == "secret" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("token cookie not set")
-	}
-
-	req, _ := http.NewRequest("GET", srv.URL+"/api/items", nil)
-	req.AddCookie(&http.Cookie{Name: cookieName, Value: "secret"})
-	res2, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res2.Body.Close()
-	if res2.StatusCode != 200 {
-		t.Fatalf("cookie auth: status %d", res2.StatusCode)
 	}
 }
 
@@ -73,7 +39,7 @@ func TestItemsAndImage(t *testing.T) {
 	h.Append(id, "A")
 	h.Finish(id, "", nil)
 
-	res, err := http.Get(srv.URL + "/api/items?t=secret")
+	res, err := http.Get(srv.URL + "/api/items")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +52,7 @@ func TestItemsAndImage(t *testing.T) {
 		t.Fatalf("items = %+v", items)
 	}
 
-	res, err = http.Get(srv.URL + items[0].Image + "?t=secret")
+	res, err = http.Get(srv.URL + items[0].Image + "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +62,7 @@ func TestItemsAndImage(t *testing.T) {
 	}
 
 	for _, p := range []string{"/api/image/999", "/api/image/abc"} {
-		res, err = http.Get(srv.URL + p + "?t=secret")
+		res, err = http.Get(srv.URL + p + "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -111,7 +77,7 @@ func TestEventsStreamLive(t *testing.T) {
 	h, srv := newTest(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/events?t=secret", nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/events", nil)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
@@ -150,12 +116,5 @@ func TestEventsStreamLive(t *testing.T) {
 	}
 	if events[1].Kind != "delta" || events[1].Delta != "Hello" || events[1].ID != id {
 		t.Fatalf("second event %+v", events[1])
-	}
-}
-
-func TestNewToken(t *testing.T) {
-	a, b := NewToken(), NewToken()
-	if len(a) != 16 || a == b {
-		t.Fatalf("tokens %q %q", a, b)
 	}
 }

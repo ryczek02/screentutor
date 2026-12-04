@@ -23,10 +23,7 @@ func TestFilter(t *testing.T) {
 }
 
 func TestURL(t *testing.T) {
-	if got := URL("192.168.1.2", 8765, "abc"); got != "http://192.168.1.2:8765/?t=abc" {
-		t.Fatal(got)
-	}
-	if got := URL("localhost", 80, ""); got != "http://localhost:80/" {
+	if got := URL("192.168.1.2", 8765); got != "http://192.168.1.2:8765/" {
 		t.Fatal(got)
 	}
 }
